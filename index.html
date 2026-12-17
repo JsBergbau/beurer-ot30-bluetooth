@@ -1,0 +1,863 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Read and export Beurer OT30 / Joytech DMT-4751 basal thermometer measurements directly via Web Bluetooth. Set the device clock, manage settings and export CSV or JSON without uploading health data.">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <title>Beurer OT30 Bluetooth</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #f4f6f7;
+      --panel: #fff;
+      --ink: #172731;
+      --muted: #60717b;
+      --border: #dce4e7;
+      --accent: #087c76;
+      --accent-ink: #fff;
+      --warn: #946009;
+      --warn-bg: #fff7e5;
+      --mono: ui-monospace, SFMono-Regular, Consolas, monospace;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #10191e;
+        --panel: #19272e;
+        --ink: #e7f0f3;
+        --muted: #a3b5bd;
+        --border: #33454e;
+        --accent: #48bfb3;
+        --accent-ink: #102421;
+        --warn: #ffd28a;
+        --warn-bg: #302718;
+      }
+    }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 system-ui, sans-serif; }
+    main { max-width: 1080px; margin: auto; padding: 28px 20px 50px; }
+    header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 20px; }
+    h1 { font-size: clamp(24px, 4vw, 36px); letter-spacing: -.04em; margin: 0; line-height: 1.2; }
+    h2 { font-size: 17px; margin: 0 0 12px; }
+    h3 { font-size: 14px; margin: 16px 0 8px; }
+    p { margin: 6px 0 12px; }
+    small, .muted { color: var(--muted); }
+    small { font-size: 12px; }
+    .privacy { font-size: 13px; max-width: 380px; margin: 8px 0 0; color: var(--muted); }
+    .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 20px; margin: 0 0 14px; min-width: 0; }
+    .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    .row { display: flex; gap: 9px; align-items: center; flex-wrap: wrap; margin: 8px 0; }
+    .between { justify-content: space-between; }
+    .number { font-size: 28px; font-weight: 650; font-variant-numeric: tabular-nums; letter-spacing: -.025em; }
+    .clock { font-size: clamp(21px, 3.2vw, 28px); overflow-wrap: anywhere; }
+    .chip { display: inline-flex; gap: 6px; align-items: center; border: 1px solid var(--border); padding: 5px 12px; border-radius: 20px; white-space: nowrap; font-size: 13px; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+    .dot.online { background: var(--accent); }
+    button, select, input { font: inherit; color: inherit; background: var(--panel); }
+    button, select { border: 1px solid var(--border); border-radius: 7px; padding: 9px 13px; }
+    button { cursor: pointer; font-weight: 600; }
+    button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+    button:not(:disabled):hover { filter: brightness(.94); }
+    button:disabled, select:disabled, input:disabled { opacity: .46; cursor: not-allowed; }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+    input[type=checkbox] { accent-color: var(--accent); }
+    .check { display: flex; align-items: center; gap: 7px; font-size: 13px; }
+    .notice { padding: 10px 12px; border: 1px solid var(--warn); border-radius: 8px; background: var(--warn-bg); color: var(--warn); font-size: 13px; margin: 10px 0 14px; }
+    .setting { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--border); }
+    .setting:first-of-type { border-top: none; padding-top: 0; }
+    .switch { appearance: none; position: relative; flex: 0 0 44px; width: 44px; height: 25px; padding: 0; margin: 0; background: var(--border); border: 1px solid transparent; border-radius: 20px; cursor: pointer; transition: background .12s; }
+    .switch::before { content: ''; position: absolute; width: 19px; height: 19px; top: 2px; left: 2px; background: #fff; border-radius: 50%; box-shadow: 0 1px 3px #0003; transition: transform .12s; }
+    .switch:checked { background: var(--accent); }
+    .switch:checked::before { transform: translateX(19px); }
+    @media (prefers-reduced-motion: reduce) { .switch, .switch::before { transition: none; } }
+    .scroll { overflow: auto; }
+    table { width: 100%; border-collapse: collapse; white-space: nowrap; }
+    th, td { text-align: left; padding: 10px; border-bottom: 1px solid var(--border); font-variant-numeric: tabular-nums; }
+    th { font-size: 12px; color: var(--muted); font-weight: 600; }
+    td:last-child, th:last-child { text-align: right; }
+    td[colspan] { text-align: left; padding: 18px 10px; }
+    pre { font: 12px/1.6 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; height: 220px; overflow: auto; resize: vertical; background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 12px; }
+    details summary { cursor: pointer; font-weight: 600; }
+    dl { display: grid; grid-template-columns: minmax(100px, 1fr) 2fr; gap: 6px 14px; margin: 10px 0; font-size: 13px; }
+    dt { color: var(--muted); }
+    dd { margin: 0; overflow-wrap: anywhere; font-family: var(--mono); }
+    footer { font-size: 12px; color: var(--muted); }
+    @media (max-width: 650px) {
+      main { padding: 18px 12px 32px; }
+      header { flex-wrap: wrap; gap: 4px; }
+      .privacy { max-width: none; }
+      .cols { grid-template-columns: 1fr; gap: 0; }
+      .panel { padding: 15px; }
+      .number { font-size: 24px; }
+    }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1>Beurer OT30 Bluetooth</h1>
+      <div class="muted">Joytech DMT-4751 · Web Bluetooth</div>
+    </div>
+    <p class="privacy" data-i18n="privacy"></p>
+  </header>
+  <div id="environment" class="notice" role="status" hidden></div>
+
+  <section class="panel">
+    <h2 data-i18n="connection"></h2>
+    <div class="row between">
+      <div>
+        <div class="row" style="margin:0"><span id="dot" class="dot" aria-hidden="true"></span><strong id="status" role="status"></strong></div>
+        <div id="deviceName" class="muted"></div>
+      </div>
+      <span class="chip" id="battery"></span>
+    </div>
+    <div class="row">
+      <button id="connect" class="primary" data-i18n="connect"></button>
+      <button id="disconnect" data-i18n="disconnect" disabled></button>
+    </div>
+    <p class="muted"><small data-i18n="pairing"></small></p>
+    <div id="timeoutNote" class="muted" hidden><small data-i18n="autoDisconnect"></small></div>
+    <div id="error" class="notice" role="alert" hidden></div>
+  </section>
+
+  <div class="cols">
+    <section class="panel">
+      <h2 data-i18n="clock"></h2>
+      <div id="clock" class="number clock">—</div>
+      <small id="clockStatus"></small>
+      <div class="row" style="margin-top:16px">
+        <label for="offset" data-i18n="offset"></label>
+        <select id="offset" disabled></select>
+      </div>
+      <div class="row"><button id="syncClock" data-i18n="syncClock" disabled></button></div>
+      <small data-i18n="clockHint"></small>
+    </section>
+    <section class="panel">
+      <h2 data-i18n="settings"></h2>
+      <div class="setting">
+        <label for="unit" data-i18n="unit"></label>
+        <select id="unit" disabled><option value="">—</option><option value="0">°C</option><option value="1">°F</option></select>
+      </div>
+      <div class="setting">
+        <label for="sound" data-i18n="sound"></label>
+        <input id="sound" class="switch" type="checkbox" role="switch" disabled>
+      </div>
+      <div class="setting">
+        <label for="vibration" data-i18n="vibration"></label>
+        <input id="vibration" class="switch" type="checkbox" role="switch" disabled>
+      </div>
+      <small id="settingsStatus" role="status"></small>
+      <br><small data-i18n="vibrationHint"></small>
+    </section>
+  </div>
+
+  <section class="panel">
+    <div class="row between" style="margin-top:0">
+      <h2 style="margin:0" data-i18n="measurements"></h2>
+      <div class="row" style="margin:0">
+        <button id="fetch" class="primary" data-i18n="fetch" disabled></button>
+        <button id="csv" data-i18n="csv" disabled></button>
+        <button id="json" data-i18n="json" disabled></button>
+      </div>
+    </div>
+    <div class="row between"><strong id="measurementCount"></strong><small id="transferStatus" role="status"></small></div>
+    <div class="scroll"><table>
+      <thead><tr><th data-i18n="date"></th><th data-i18n="time"></th><th data-i18n="temperature"></th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table></div>
+    <p id="dataSource" class="muted" hidden></p>
+    <p style="margin-bottom:0"><small data-i18n="measurementHint"></small></p>
+  </section>
+
+  <section class="panel">
+    <details id="diagnostics">
+      <summary data-i18n="diagnostics"></summary>
+      <div class="row between"><h3 data-i18n="deviceInfo"></h3><label class="check"><input id="allDevices" type="checkbox"><span data-i18n="allDevices"></span></label></div>
+      <dl id="info"></dl>
+      <h3 data-i18n="protocol"></h3>
+      <div class="row"><button id="logExport" data-i18n="logExport"></button></div>
+      <small data-i18n="logHint"></small>
+      <pre id="log" tabindex="0"></pre>
+      <details><summary data-i18n="gatt"></summary><pre id="gatt" style="height:auto;max-height:300px" tabindex="0"></pre></details>
+    </details>
+  </section>
+  <footer data-i18n="footer"></footer>
+</main>
+<script>
+'use strict';
+
+// Translations. Add a language here; English is the fallback.
+const translations = {
+  en: {
+    privacy: 'Runs entirely in your browser. No measurement data is sent to the internet, and no account is required.',
+    connection: 'Connection', connect: 'Connect thermometer', disconnect: 'Disconnect',
+    disconnected: 'Disconnected', connecting: 'Connecting…', connected: 'Connected', noDevice: 'No device selected', unnamed: 'Unnamed device',
+    pairing: 'Switch on the thermometer and close other thermometer apps. If prompted, enter the PIN displayed on the thermometer in the Bluetooth pairing dialog.',
+    autoDisconnect: 'The Bluetooth connection closes automatically after one minute of inactivity.',
+    battery: 'Battery', clock: 'Device clock', offset: 'Time offset', syncClock: 'Synchronize clock',
+    clockHint: 'Uses the current local system time plus the selected offset. The thermometer does not store a time zone.',
+    clockRead: 'Last read from the thermometer', clockUnknown: 'Not read', clockUnverified: 'Written; readback unavailable',
+    settings: 'Device settings', unit: 'Temperature unit', sound: 'Signal tone', vibration: 'Vibration',
+    vibrationHint: 'Vibration depends on the hardware model.', settingsUnknown: 'Settings not available', settingsRead: 'Settings read from the device.', settingsSaved: 'Settings saved and verified.', settingsUnverified: 'Settings could not be verified.',
+    measurements: 'Measurements', fetch: 'Get measurements', csv: 'Export CSV', json: 'Export JSON',
+    date: 'Date', time: 'Time', temperature: 'Temperature', empty: 'No measurements received yet.',
+    measurementCount: n => `${n} ${n === 1 ? 'measurement' : 'measurements'}`,
+    ready: 'Connect to retrieve measurements.', receiving: 'Retrieving measurements…', transferDone: n => `${n} ${n === 1 ? 'packet' : 'packets'} received.`,
+    noNew: 'No new packets received. Reconnect to retrieve again.', partial: (n, expected) => `Received ${n}${expected === null ? '' : ` of ${expected}`} packets; completeness could not be confirmed.`,
+    invalid: n => `${n} packet(s) could not be fully decoded. See diagnostics.`,
+    transferFailed: 'Measurement transfer failed. See diagnostics.', source: n => `Read from ${n}`, 
+    measurementHint: 'Times are taken from the thermometer. Values use the unit recorded in each packet. Measurements remain on screen after disconnecting; export them before closing or reloading this page.',
+    diagnostics: 'Diagnostics', deviceInfo: 'Device information', allDevices: 'Show all devices in the Bluetooth picker',
+    protocol: 'Bluetooth log', logExport: 'Export log', logHint: 'Diagnostic logs may contain measurement data, device identifiers and timestamps. Review them before sharing.',
+    gatt: 'Discovered GATT services and characteristics', footer: 'Independent open-source thermometer utility. No cycle or fertility calculations.',
+    insecure: 'Web Bluetooth requires a secure context. Open this page via HTTPS, localhost or a supported local-file context.',
+    noBluetooth: 'Web Bluetooth is unavailable in this browser. Use a compatible Chromium-based browser with Bluetooth access.',
+    manufacturer: 'Manufacturer', model: 'Model', firmware: 'Firmware', hardware: 'Hardware', software: 'Software', systemId: 'System ID', pnpId: 'PnP ID',
+    rawBattery: 'Battery (raw)', rawClock: 'Clock (raw)', rawSettings: 'Settings (raw)', session: 'Connection session', packets: 'Packets received', reported: 'Reported count (FFF2)',
+    unsupported: 'The required OT30 Bluetooth profile was not found. No device settings were changed.',
+    connectFailed: 'Could not connect to the thermometer.', clockFailed: 'Could not synchronize the device clock.', settingsFailed: 'Could not change the device settings.',
+    settingMismatch: 'The device did not confirm the requested setting.', unknownSettings: 'Unrecognized settings format. Writing is disabled.',
+    timeout: 'Disconnected automatically due to inactivity.', confirmClock: time => `Set the thermometer clock to ${time}?`,
+    offsetNone: '0 h', notRead: 'Not read', unavailable: 'Unavailable'
+  },
+  de: {
+    privacy: 'Diese Webseite arbeitet vollständig in deinem Browser. Keine Messdaten werden ins Internet übertragen. Ein Konto ist nicht erforderlich.',
+    connection: 'Verbindung', connect: 'Thermometer verbinden', disconnect: 'Trennen',
+    disconnected: 'Nicht verbunden', connecting: 'Verbindung wird aufgebaut …', connected: 'Verbunden', noDevice: 'Kein Gerät ausgewählt', unnamed: 'Unbenanntes Gerät',
+    pairing: 'Thermometer einschalten und andere Thermometer-Apps schließen. Falls eine PIN verlangt wird, die am Thermometer angezeigte PIN im Bluetooth-Kopplungsdialog eingeben.',
+    autoDisconnect: 'Die Bluetooth-Verbindung wird nach einer Minute Inaktivität automatisch getrennt.',
+    battery: 'Batterie', clock: 'Geräteuhr', offset: 'Zeitversatz', syncClock: 'Geräteuhr synchronisieren',
+    clockHint: 'Verwendet die aktuelle lokale Systemzeit zuzüglich des gewählten Zeitversatzes. Das Thermometer speichert keine Zeitzone.',
+    clockRead: 'Zuletzt vom Thermometer ausgelesen', clockUnknown: 'Noch nicht gelesen', clockUnverified: 'Geschrieben; Rücklesen nicht möglich',
+    settings: 'Geräteeinstellungen', unit: 'Temperatureinheit', sound: 'Signalton', vibration: 'Vibration',
+    vibrationHint: 'Die Vibrationsfunktion hängt vom Thermometermodell ab.', settingsUnknown: 'Einstellungen nicht verfügbar', settingsRead: 'Einstellungen vom Gerät ausgelesen.', settingsSaved: 'Einstellungen gespeichert und überprüft.', settingsUnverified: 'Einstellungen konnten nicht überprüft werden.',
+    measurements: 'Messwerte', fetch: 'Messwerte holen', csv: 'CSV exportieren', json: 'JSON exportieren',
+    date: 'Datum', time: 'Uhrzeit', temperature: 'Temperatur', empty: 'Noch keine Messwerte empfangen.',
+    measurementCount: n => `${n} ${n === 1 ? 'Messwert' : 'Messwerte'}`,
+    ready: 'Zum Auslesen das Thermometer verbinden.', receiving: 'Messwerte werden abgerufen …', transferDone: n => `${n} ${n === 1 ? 'Paket' : 'Pakete'} empfangen.`,
+    noNew: 'Keine weiteren Pakete empfangen. Zum erneuten Auslesen neu verbinden.', partial: (n, expected) => `${n}${expected === null ? '' : ` von ${expected}`} Pakete empfangen. Vollständigkeit nicht bestätigt.`,
+    invalid: n => `${n} Paket(e) konnten nicht vollständig decodiert werden. Siehe Diagnose.`,
+    transferFailed: 'Messwertübertragung fehlgeschlagen. Siehe Diagnose.', source: n => `Ausgelesen aus: ${n}`,
+    measurementHint: 'Die Messzeit stammt vom Thermometer. Jeder Messwert wird in der übertragenen Einheit angezeigt. Nach dem Trennen bleiben die Werte sichtbar; vor dem Schließen oder Neuladen der Seite exportieren.',
+    diagnostics: 'Diagnose', deviceInfo: 'Geräteinformationen', allDevices: 'Alle Geräte im Bluetooth-Auswahldialog anzeigen',
+    protocol: 'Bluetooth-Protokoll', logExport: 'Protokoll exportieren', logHint: 'Das Protokoll kann Messwerte, Gerätekennungen und Zeitstempel enthalten. Vor einer Weitergabe prüfen.',
+    gatt: 'Entdeckte GATT-Dienste und Eigenschaften', footer: 'Unabhängiges Open-Source-Werkzeug für Thermometer. Keine Zyklus- oder Fruchtbarkeitsberechnung.',
+    insecure: 'Web Bluetooth benötigt einen sicheren Kontext. Öffne diese Seite über HTTPS, localhost oder als lokale Datei in einem unterstützten Browser.',
+    noBluetooth: 'Web Bluetooth ist in diesem Browser nicht verfügbar. Verwende einen kompatiblen Chromium-Browser mit Bluetooth-Zugriff.',
+    manufacturer: 'Hersteller', model: 'Modell', firmware: 'Firmware', hardware: 'Hardware', software: 'Software', systemId: 'System-ID', pnpId: 'PnP-ID',
+    rawBattery: 'Batterie (Rohdaten)', rawClock: 'Geräteuhr (Rohdaten)', rawSettings: 'Einstellungen (Rohdaten)', session: 'Verbindungssitzung', packets: 'Empfangene Pakete', reported: 'Gemeldete Anzahl (FFF2)',
+    unsupported: 'Das erforderliche OT30-Bluetooth-Profil wurde nicht gefunden. Es wurden keine Geräteeinstellungen geändert.',
+    connectFailed: 'Verbindung zum Thermometer fehlgeschlagen.', clockFailed: 'Geräteuhr konnte nicht synchronisiert werden.', settingsFailed: 'Geräteeinstellung konnte nicht geändert werden.',
+    settingMismatch: 'Das Gerät hat die gewünschte Einstellung nicht bestätigt.', unknownSettings: 'Unbekanntes Einstellungsformat. Schreiben ist gesperrt.',
+    timeout: 'Verbindung wegen Inaktivität automatisch getrennt.', confirmClock: time => `Geräteuhr auf ${time} setzen?`,
+    offsetNone: '0 h', notRead: 'Noch nicht gelesen', unavailable: 'Nicht verfügbar'
+  }
+};
+
+const language = (navigator.language || 'en').toLowerCase().split('-')[0];
+const locale = Object.hasOwn(translations, language) ? language : 'en';
+const t = (key, ...args) => {
+  const value = translations[locale][key] ?? translations.en[key] ?? key;
+  return typeof value === 'function' ? value(...args) : value;
+};
+const $ = id => document.getElementById(id);
+const uuid = short => `0000${short}-0000-1000-8000-00805f9b34fb`;
+const services = { thermometer: uuid('fff0'), clock: uuid('1805'), battery: uuid('180f'), info: uuid('180a') };
+const characteristics = {
+  measurement: [services.thermometer, uuid('fff1')], count: [services.thermometer, uuid('fff2')],
+  ack: [services.thermometer, uuid('fff3')], settings: [services.thermometer, uuid('fff4')],
+  clock: [services.clock, uuid('2a2b')], battery: [services.battery, uuid('2a19')],
+  manufacturer: [services.info, uuid('2a29')], model: [services.info, uuid('2a24')],
+  firmware: [services.info, uuid('2a26')], hardware: [services.info, uuid('2a27')], software: [services.info, uuid('2a28')],
+  systemId: [services.info, uuid('2a23')], pnpId: [services.info, uuid('2a50')]
+};
+const infoKeys = ['manufacturer', 'model', 'firmware', 'hardware', 'software', 'systemId', 'pnpId'];
+const diagnosticKeys = [...infoKeys, 'rawBattery', 'rawClock', 'rawSettings', 'session', 'packets', 'reported'];
+const IDLE_TIMEOUT = 60_000;
+const FIRST_PACKET_TIMEOUT = 5_000;
+const TRANSFER_TIMEOUT = 15_000;
+const PACKET_QUIET_TIME = 350;
+const hex = data => Array.from(data, b => b.toString(16).padStart(2, '0').toUpperCase()).join(' ');
+const bytes = value => new Uint8Array(value.buffer.slice(value.byteOffset, value.byteOffset + value.byteLength));
+const pad = (n, length = 2) => String(n).padStart(length, '0');
+
+// Bluetooth SIG Date Time and IEEE-11073 FLOAT, also used in FFF1.
+function validateDate(year, month, day, hour, minute, second) {
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const monthDays = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  if (![year, month, day, hour, minute, second].every(Number.isInteger) || year < 1582 || year > 9999 ||
+      month < 1 || month > 12 || day < 1 || day > monthDays[month - 1] ||
+      hour < 0 || hour > 23 || minute < 0 || minute > 59 || second < 0 || second > 59) {
+    throw new Error('Invalid device timestamp');
+  }
+}
+function decodeDate(data, offset = 0) {
+  if (data.length < offset + 7) throw new Error('Incomplete timestamp');
+  const [year, month, day, hour, minute, second] = [data[offset] | data[offset + 1] << 8, ...data.slice(offset + 2, offset + 7)];
+  validateDate(year, month, day, hour, minute, second);
+  return `${pad(year, 4)}-${pad(month)}-${pad(day)}T${pad(hour)}:${pad(minute)}:${pad(second)}`;
+}
+function decodeMeasurement(data) {
+  if (data.length < 5) throw new Error('Measurement too short');
+  const flags = data[0];
+  if (flags & 0xf8) throw new Error(`Unknown measurement flags: ${hex([flags])}`);
+  const hasTime = Boolean(flags & 2), hasType = Boolean(flags & 4);
+  if (data.length !== 5 + (hasTime ? 7 : 0) + (hasType ? 1 : 0)) throw new Error(`Unexpected measurement length: ${data.length}`);
+  let mantissa = data[1] | data[2] << 8 | data[3] << 16;
+  if ([0x7ffffe, 0x7fffff, 0x800000, 0x800001, 0x800002].includes(mantissa)) throw new Error('Reserved IEEE-11073 FLOAT value');
+  if (mantissa & 0x800000) mantissa -= 0x1000000;
+  const exponent = data[4] > 127 ? data[4] - 256 : data[4];
+  const temperature = Number((mantissa * 10 ** exponent).toFixed(8));
+  const unit = flags & 1 ? 'F' : 'C';
+  const celsius = unit === 'F' ? (temperature - 32) * 5 / 9 : temperature;
+  if (!Number.isFinite(celsius) || celsius < 25 || celsius > 50) throw new Error('Out-of-range body temperature');
+  let measuredAt = null;
+  if (hasTime) {
+    try { measuredAt = decodeDate(data, 5); } catch { /* Do not invent missing or invalid timestamps. */ }
+  }
+  return { measuredAt, temperature, unit };
+}
+function decodeClock(data) {
+  if (data.length !== 10) throw new Error(`Unexpected Current Time length: ${data.length}`);
+  return decodeDate(data);
+}
+function localTimeWithOffset(date, offsetHours) {
+  // Add hours to local wall-clock fields, independently of daylight-saving boundaries.
+  const local = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate(), date.getHours(), date.getMinutes(), date.getSeconds()) + offsetHours * 3_600_000);
+  return `${pad(local.getUTCFullYear(), 4)}-${pad(local.getUTCMonth() + 1)}-${pad(local.getUTCDate())}T${pad(local.getUTCHours())}:${pad(local.getUTCMinutes())}:${pad(local.getUTCSeconds())}`;
+}
+function clockPacket(value) {
+  const parts = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})$/.exec(value);
+  if (!parts) throw new Error('Invalid clock value');
+  const [year, month, day, hour, minute, second] = parts.slice(1).map(Number);
+  validateDate(year, month, day, hour, minute, second);
+  const weekday = new Date(Date.UTC(year, month - 1, day)).getUTCDay() || 7;
+  return Uint8Array.of(year & 255, year >> 8, month, day, hour, minute, second, weekday, 0, 1);
+}
+
+// FFF4: unit (0 = Celsius, 1 = Fahrenheit), followed by an alarm bitmask.
+const SETTING_BITS = { vibration: 1, sound: 2 };
+function decodeSettings(data) {
+  if (data.length !== 2 || data[0] > 1) throw new Error('Unknown FFF4 format');
+  return { unit: data[0], sound: Boolean(data[1] & SETTING_BITS.sound), vibration: Boolean(data[1] & SETTING_BITS.vibration) };
+}
+function settingPacket(current, key, value) {
+  decodeSettings(current);
+  const packet = current.slice();
+  if (key === 'unit' && (value === 0 || value === 1)) packet[0] = value;
+  else if (Object.hasOwn(SETTING_BITS, key) && typeof value === 'boolean') {
+    const bit = SETTING_BITS[key];
+    packet[1] = value ? packet[1] | bit : packet[1] & ~bit;
+  } else throw new Error('Invalid setting');
+  return packet;
+}
+
+let device = null;
+let server = null;
+let session = 0;
+let busy = false;
+let idleTimer = null;
+let currentTransfer = null;
+let settings = null;
+let readings = [];
+let readingSource = null;
+let diagnostics = {};
+let events = [];
+let connectionState = 'disconnected';
+const discovered = new Map();
+const available = () => Boolean(server?.connected);
+const getCharacteristic = key => discovered.get(key);
+const canRead = c => Boolean(c?.properties.read);
+const canWrite = c => Boolean(c?.properties.write || c?.properties.writeWithoutResponse);
+const canSubscribe = c => Boolean(c?.properties.notify || c?.properties.indicate);
+
+function log(message) {
+  const line = `${new Date().toISOString()}  ${message}`;
+  events.push(line);
+  $('log').textContent = events.join('\n');
+  $('log').scrollTop = $('log').scrollHeight;
+}
+function renderDiagnostics() {
+  const elements = [];
+  for (const key of diagnosticKeys) {
+    const dt = document.createElement('dt'), dd = document.createElement('dd');
+    dt.textContent = t(key);
+    dd.textContent = diagnostics[key] ?? '—';
+    elements.push(dt, dd);
+  }
+  $('info').replaceChildren(...elements);
+}
+function record(key, value) {
+  diagnostics[key] = value;
+  renderDiagnostics();
+}
+function showError(message) {
+  $('error').textContent = message;
+  $('error').hidden = !message;
+}
+function setStatus(key) {
+  connectionState = key;
+  $('status').textContent = t(key);
+  $('dot').classList.toggle('online', key === 'connected');
+  $('timeoutNote').textContent = key === 'connected' ? t('autoDisconnect') : '';
+  $('timeoutNote').hidden = key !== 'connected';
+}
+function setTransferStatus(key, ...args) { $('transferStatus').textContent = t(key, ...args); }
+function setSettingsStatus(key) { $('settingsStatus').textContent = t(key); }
+function updateControls() {
+  const connected = available(), ready = connectionState === 'connected' && connected && !busy;
+  $('connect').disabled = busy || connected || !navigator.bluetooth || !isSecureContext;
+  $('disconnect').disabled = !connected;
+  $('syncClock').disabled = !ready || !canWrite(getCharacteristic('clock'));
+  $('offset').disabled = $('syncClock').disabled;
+  $('fetch').disabled = !ready || !canSubscribe(getCharacteristic('measurement'));
+  const settingsReady = ready && settings !== null && canRead(getCharacteristic('settings')) && canWrite(getCharacteristic('settings'));
+  for (const key of ['unit', 'sound', 'vibration']) $(key).disabled = !settingsReady;
+  $('unit').value = settings ? String(settings.unit) : '';
+  for (const key of ['sound', 'vibration']) {
+    $(key).checked = settings?.[key] ?? false;
+    $(key).indeterminate = settings === null;
+  }
+  $('csv').disabled = !readings.length;
+  $('json').disabled = !readings.length;
+  $('allDevices').disabled = busy || connected;
+}
+function clearIdleTimer() { clearTimeout(idleTimer); idleTimer = null; }
+function armIdleTimer() {
+  clearIdleTimer();
+  if (available() && !busy && connectionState === 'connected') {
+    idleTimer = setTimeout(() => {
+      if (!busy && available()) {
+        log('Idle timeout (60 seconds)');
+        disconnect();
+        $('timeoutNote').textContent = t('timeout');
+        $('timeoutNote').hidden = false;
+      }
+    }, IDLE_TIMEOUT);
+  }
+}
+async function run(errorKey, operation) {
+  if (busy) return;
+  clearIdleTimer();
+  busy = true;
+  showError('');
+  updateControls();
+  try { await operation(); }
+  catch (error) {
+    log(`${errorKey}: ${error.name || 'Error'}: ${error.message || error}`);
+    if (error.name !== 'NotFoundError' || errorKey !== 'connectFailed') {
+      showError(error.message === t('unsupported') ? error.message : t(errorKey));
+    }
+  } finally {
+    busy = false;
+    updateControls();
+    armIdleTimer();
+  }
+}
+async function read(key) {
+  const c = getCharacteristic(key);
+  if (!available() || !canRead(c)) throw new Error(`Characteristic not readable: ${key}`);
+  const data = bytes(await c.readValue());
+  log(`READ ${key} ← ${hex(data)}`);
+  return data;
+}
+async function write(key, data) {
+  const c = getCharacteristic(key);
+  if (!available() || !canWrite(c)) throw new Error(`Characteristic not writable: ${key}`);
+  log(`WRITE ${key} → ${hex(data)}`);
+  if (c.properties.write) {
+    if (c.writeValueWithResponse) await c.writeValueWithResponse(data);
+    else await c.writeValue(data);
+  } else if (c.writeValueWithoutResponse) await c.writeValueWithoutResponse(data);
+  else throw new Error('Required write type is unavailable');
+  log(`Write completed: ${key}`);
+}
+async function discover() {
+  discovered.clear();
+  const primaryServices = await server.getPrimaryServices();
+  const lines = [];
+  for (const service of primaryServices) {
+    lines.push(service.uuid);
+    try {
+      for (const c of await service.getCharacteristics()) {
+        const properties = ['read', 'write', 'writeWithoutResponse', 'notify', 'indicate', 'broadcast', 'authenticatedSignedWrites'].filter(p => c.properties[p]);
+        lines.push(`  ${c.uuid}  ${properties.join(', ')}`);
+        const match = Object.entries(characteristics).find(([, [s, id]]) => s === service.uuid && id === c.uuid);
+        if (match) discovered.set(match[0], c);
+      }
+    } catch (error) { lines.push(`  Discovery: ${error.message}`); }
+  }
+  $('gatt').textContent = lines.join('\n');
+  log(`GATT services: ${primaryServices.map(s => s.uuid).join(', ')}`);
+  if (!canSubscribe(getCharacteristic('measurement')) || !getCharacteristic('count') || !getCharacteristic('ack') || !getCharacteristic('settings')) {
+    throw new Error(t('unsupported'));
+  }
+}
+function resetDeviceState() {
+  settings = null;
+  diagnostics = {};
+  $('battery').textContent = `${t('battery')}: —`;
+  $('clock').textContent = '—';
+  $('clockStatus').textContent = t('clockUnknown');
+  setSettingsStatus('settingsUnknown');
+  $('gatt').textContent = '—';
+  renderDiagnostics();
+}
+function handleDisconnect(event) {
+  if (event && event.target !== device) return;
+  if (!server && connectionState === 'disconnected') return;
+  clearIdleTimer();
+  currentTransfer?.finish('disconnected');
+  server = null;
+  discovered.clear();
+  setStatus('disconnected');
+  log('Bluetooth disconnected');
+  updateControls();
+}
+function disconnect() {
+  if (device?.gatt.connected) device.gatt.disconnect();
+  handleDisconnect();
+}
+async function connect() {
+  const optionalServices = [...Object.values(services), uuid('1809')];
+  const options = $('allDevices').checked ? { acceptAllDevices: true, optionalServices } : {
+    filters: ['OT30', 'OT 30', 'Beurer OT', 'Ovy OT', 'OT34', 'OT35', 'DMT-4751'].map(namePrefix => ({ namePrefix })).concat({ services: [services.thermometer] }), optionalServices
+  };
+  const selected = await navigator.bluetooth.requestDevice(options);
+  if (device) device.removeEventListener('gattserverdisconnected', handleDisconnect);
+  device = selected;
+  device.addEventListener('gattserverdisconnected', handleDisconnect);
+  resetDeviceState();
+  setStatus('connecting');
+  setTransferStatus('ready');
+  $('deviceName').textContent = device.name || t('unnamed');
+  log(`Connecting: ${device.name || '(unnamed)'}`);
+  try {
+    server = await device.gatt.connect();
+    await discover();
+    if (!available()) throw new Error('Disconnected during discovery');
+    session++;
+    record('session', session);
+    setStatus('connected');
+    await attempt('battery', readBattery);
+    await attempt('clock', readClock);
+    await attempt('settings', readSettings);
+    if (available()) await fetchMeasurements();
+    for (const key of infoKeys) {
+      if (!available()) break;
+      if (canRead(getCharacteristic(key))) await attempt(key, async () => {
+        const data = await read(key);
+        const value = key === 'systemId' || key === 'pnpId' ? hex(data) : new TextDecoder().decode(data).replace(/\0+$/, '').trim();
+        record(key, value || '—');
+      });
+    }
+  } catch (error) {
+    disconnect();
+    throw error;
+  }
+}
+async function attempt(key, operation) {
+  if (!available()) return;
+  try { await operation(); } catch (error) { log(`${key}: ${error.message}`); }
+}
+async function readBattery() {
+  const data = await read('battery');
+  record('rawBattery', hex(data));
+  if (data.length !== 1 || data[0] > 100) throw new Error('Invalid Battery Level');
+  $('battery').textContent = `${t('battery')}: ${data[0]} %`;
+}
+async function readClock() {
+  const data = await read('clock');
+  record('rawClock', hex(data));
+  $('clock').textContent = formatDateTime(decodeClock(data));
+  $('clockStatus').textContent = t('clockRead');
+}
+async function synchronizeClock() {
+  const offset = Number($('offset').value);
+  const preview = localTimeWithOffset(new Date(), offset);
+  if (!confirm(t('confirmClock', formatDateTime(preview)))) return;
+  const value = localTimeWithOffset(new Date(), offset);
+  const packet = clockPacket(value);
+  await write('clock', packet);
+  $('clock').textContent = formatDateTime(value);
+  $('clockStatus').textContent = t('clockUnverified');
+  if (canRead(getCharacteristic('clock'))) await readClock();
+}
+async function readSettings(status = 'settingsRead') {
+  const data = await read('settings');
+  record('rawSettings', hex(data));
+  try { settings = decodeSettings(data); }
+  catch (error) {
+    settings = null;
+    $('settingsStatus').textContent = t('unknownSettings');
+    updateControls();
+    throw error;
+  }
+  setSettingsStatus(status);
+  updateControls();
+  return data;
+}
+async function changeSetting(key, value) {
+  // Always read-modify-write, preserving unrelated bits, including unknown ones.
+  const current = await readSettings();
+  const next = settingPacket(current, key, value);
+  if (hex(current) === hex(next)) return;
+  settings = null;
+  setSettingsStatus('settingsUnverified');
+  updateControls();
+  try {
+    await write('settings', next);
+    await readSettings();
+    if (settings[key] !== value) {
+      showError(t('settingMismatch'));
+      log(`FFF4 readback mismatch for ${key}: expected ${value}, got ${settings[key]}`);
+      return;
+    }
+    setSettingsStatus('settingsSaved');
+  } catch (error) {
+    try { await readSettings(); } catch { /* Leave controls disabled if state is unknown. */ }
+    throw error;
+  }
+}
+
+// The OT30 begins transferring stored measurements when FFF1 is subscribed.
+// FFF2 normally follows the last measurement and contains the packet count.
+// Do not write to FFF3: its effect on stored measurements is unverified.
+async function fetchMeasurements() {
+  const source = { name: device.name || t('unnamed'), id: device.id };
+  const packets = [];
+  const subscriptions = [];
+  let expected = null;
+  let lastPacket = performance.now();
+  let timer = null;
+  let finished = false;
+  let armed = false;
+  let resolve;
+  let started = performance.now();
+  const done = new Promise(r => { resolve = r; });
+  function finish(reason) {
+    if (finished) return;
+    finished = true;
+    clearTimeout(timer);
+    resolve(reason);
+  }
+  function schedule() {
+    clearTimeout(timer);
+    if (finished || !armed) return;
+    const now = performance.now();
+    const complete = expected !== null && packets.length === expected;
+    const quiet = complete ? PACKET_QUIET_TIME : FIRST_PACKET_TIMEOUT;
+    const untilQuiet = Math.max(0, lastPacket + quiet - now);
+    const untilDeadline = Math.max(0, started + TRANSFER_TIMEOUT - now);
+    timer = setTimeout(() => {
+      const confirmed = expected !== null && packets.length === expected;
+      finish(confirmed ? 'complete' : 'timeout');
+    }, Math.min(untilQuiet, untilDeadline));
+  }
+  function receive(key, data) {
+    if (finished) return;
+    lastPacket = performance.now();
+    log(`RX ${key} ← ${hex(data)}`);
+    if (key === 'measurement') {
+      let decoded = null;
+      try { decoded = decodeMeasurement(data); }
+      catch (error) { log(`Measurement decode: ${error.message}`); }
+      if (decoded && !decoded.measuredAt) log('Measurement timestamp missing or invalid');
+      packets.push(decoded);
+      record('packets', packets.length);
+    } else if (data.length === 1) {
+      expected = data[0];
+      record('reported', expected);
+      if (expected > 30) log(`FFF2 count exceeds OT30 memory capacity: ${expected}`);
+    } else log(`Unexpected FFF2 length: ${data.length}`);
+    schedule();
+  }
+  async function subscribe(key) {
+    const c = getCharacteristic(key);
+    if (!canSubscribe(c)) throw new Error(`Characteristic not subscribable: ${key}`);
+    const handler = event => receive(key, bytes(event.target.value));
+    c.addEventListener('characteristicvaluechanged', handler);
+    const subscription = { key, c, handler, active: false };
+    subscriptions.push(subscription);
+    await c.startNotifications();
+    subscription.active = true;
+    log(`Subscribed: ${key}`);
+  }
+  setTransferStatus('receiving');
+  record('packets', 0);
+  record('reported', '—');
+  currentTransfer = { finish };
+  let reason;
+  try {
+    await subscribe('measurement');
+    if (!finished && canSubscribe(getCharacteristic('count'))) await attempt('count subscription', () => subscribe('count'));
+    if (!finished && canRead(getCharacteristic('count'))) await attempt('count', async () => {
+      const data = await read('count');
+      receive('count', data);
+    });
+    started = performance.now();
+    if (!packets.length && expected === null) lastPacket = started;
+    armed = true;
+    schedule();
+    reason = await done;
+  } catch (error) {
+    log(`Transfer failed: ${error.message}`);
+    reason = 'error';
+    finish(reason);
+  } finally {
+    clearTimeout(timer);
+    currentTransfer = null;
+    for (const { key, c, handler, active } of subscriptions) {
+      c.removeEventListener('characteristicvaluechanged', handler);
+      if (active && available()) {
+        try { await c.stopNotifications(); log(`Unsubscribed: ${key}`); }
+        catch (error) {
+          log(`Unsubscribe ${key}: ${error.message}`);
+          // Do not leave a failed subscription active for the remainder of the session.
+          disconnect();
+        }
+      }
+    }
+  }
+  const valid = packets.filter(Boolean);
+  const invalid = packets.filter(p => !p || !p.measuredAt).length;
+  const complete = reason === 'complete';
+  if (valid.length) {
+    const sameDevice = readingSource?.id === source.id;
+    // An incomplete transfer must not discard previously retrieved values.
+    const candidates = sameDevice && (!complete || invalid) ? [...readings, ...valid] : valid;
+    const unique = new Map();
+    for (const reading of candidates) {
+      // Without a timestamp we cannot reliably identify duplicate measurements.
+      const key = reading.measuredAt ? `${reading.measuredAt}|${reading.temperature}|${reading.unit}` : Symbol();
+      unique.set(key, reading);
+    }
+    readings = [...unique.values()].sort((a, b) => {
+      if (!a.measuredAt) return b.measuredAt ? 1 : 0;
+      if (!b.measuredAt) return -1;
+      return b.measuredAt.localeCompare(a.measuredAt);
+    });
+    readingSource = source;
+    renderReadings();
+  }
+  if (!packets.length && expected === null && reason !== 'error') setTransferStatus('noNew');
+  else if (!packets.length && expected === 0 && readings.length) setTransferStatus('noNew');
+  else if (complete) setTransferStatus('transferDone', packets.length);
+  else if (reason === 'error' && !packets.length) setTransferStatus('transferFailed');
+  else setTransferStatus('partial', packets.length, expected);
+  if (invalid) $('transferStatus').textContent += ` ${t('invalid', invalid)}`;
+  log(`Transfer ${reason}: packets=${packets.length}, expected=${expected ?? 'unknown'}, decoded=${valid.length}`);
+}
+
+// Display and export the original transmitted unit, not the current FFF4 setting.
+function formatDate(value) {
+  if (!value) return '—';
+  const [year, month, day] = value.slice(0, 10).split('-');
+  return locale === 'de' ? `${day}.${month}.${year}` : `${year}-${month}-${day}`;
+}
+function formatDateTime(value) { return `${formatDate(value)} ${value.slice(11, 19)}`; }
+const temperatureFormat = new Intl.NumberFormat(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: false });
+function formatTemperature(value) { return temperatureFormat.format(value); }
+function renderReadings() {
+  $('measurementCount').textContent = t('measurementCount', readings.length);
+  $('dataSource').hidden = !readingSource;
+  $('dataSource').textContent = readingSource ? t('source', readingSource.name) : '';
+  const body = $('rows');
+  body.replaceChildren();
+  if (!readings.length) {
+    const tr = document.createElement('tr'), td = document.createElement('td');
+    td.colSpan = 3;
+    td.className = 'muted';
+    td.textContent = t('empty');
+    tr.append(td); body.append(tr);
+    return;
+  }
+  for (const reading of readings) {
+    const tr = document.createElement('tr');
+    const values = [formatDate(reading.measuredAt), reading.measuredAt?.slice(11, 19) || '—', `${formatTemperature(reading.temperature)} °${reading.unit}`];
+    for (const value of values) {
+      const td = document.createElement('td');
+      td.textContent = value;
+      tr.append(td);
+    }
+    body.append(tr);
+  }
+}
+function download(name, type, content) {
+  const url = URL.createObjectURL(new Blob([content], { type }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+function fileStamp() { return new Date().toISOString().replace(/[:.]/g, '-'); }
+function csvContent() {
+  const separator = locale === 'de' ? ';' : ',';
+  const quote = value => `"${String(value ?? '').replace(/"/g, '""')}"`;
+  const header = [t('date'), t('time'), t('temperature'), t('unit')];
+  const lines = readings.map(r => [r.measuredAt?.slice(0, 10), r.measuredAt?.slice(11, 19), formatTemperature(r.temperature), `°${r.unit}`]);
+  return '\uFEFF' + [header, ...lines].map(row => row.map(quote).join(separator)).join('\r\n') + '\r\n';
+}
+function jsonContent() {
+  return JSON.stringify({ device: readingSource?.name ?? null, measurements: readings.map(r => ({ measuredAt: r.measuredAt, temperature: r.temperature, unit: `°${r.unit}` })) }, null, 2);
+}
+function exportCSV() {
+  download(`ot30-measurements-${fileStamp()}.csv`, 'text/csv;charset=utf-8', csvContent());
+  log('CSV export');
+}
+function exportJSON() {
+  download(`ot30-measurements-${fileStamp()}.json`, 'application/json', jsonContent());
+  log('JSON export');
+}
+function exportLog() {
+  download(`ot30-bluetooth-${fileStamp()}.txt`, 'text/plain;charset=utf-8', [
+    ...events, '', 'Device information:', ...diagnosticKeys.map(key => `${key}: ${diagnostics[key] ?? '—'}`), '', 'GATT:', $('gatt').textContent
+  ].join('\n'));
+}
+
+function initialize() {
+  document.documentElement.lang = locale;
+  document.querySelectorAll('[data-i18n]').forEach(element => { element.textContent = t(element.dataset.i18n); });
+  const offsets = $('offset');
+  for (let hour = -12; hour <= 14; hour++) {
+    const option = document.createElement('option');
+    option.value = hour;
+    option.textContent = hour === 0 ? t('offsetNone') : `${hour > 0 ? '+' : '−'}${Math.abs(hour)} h`;
+    offsets.append(option);
+  }
+  offsets.value = '0';
+  setStatus('disconnected');
+  $('deviceName').textContent = t('noDevice');
+  resetDeviceState();
+  setTransferStatus('ready');
+  renderReadings();
+  const environmentError = !isSecureContext ? 'insecure' : !navigator.bluetooth ? 'noBluetooth' : null;
+  if (environmentError) {
+    $('environment').textContent = t(environmentError);
+    $('environment').hidden = false;
+  }
+  $('connect').onclick = () => run('connectFailed', connect);
+  $('disconnect').onclick = () => { disconnect(); showError(''); };
+  $('syncClock').onclick = () => run('clockFailed', synchronizeClock);
+  $('fetch').onclick = () => run('transferFailed', fetchMeasurements);
+  $('unit').onchange = event => { const value = Number(event.target.value); return run('settingsFailed', () => changeSetting('unit', value)); };
+  for (const key of ['sound', 'vibration']) $(key).onchange = event => {
+    const value = event.target.checked;
+    return run('settingsFailed', () => changeSetting(key, value));
+  };
+  $('csv').onclick = exportCSV;
+  $('json').onclick = exportJSON;
+  $('logExport').onclick = exportLog;
+  window.addEventListener('pagehide', () => { if (device?.gatt.connected) device.gatt.disconnect(); });
+  log('Beurer OT30 Web Bluetooth started');
+  updateControls();
+}
+initialize();
+</script>
+</body>
+</html>
