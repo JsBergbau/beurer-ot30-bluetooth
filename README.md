@@ -6,6 +6,45 @@ The project is also intended to provide the protocol documentation and a working
 
 [Compatible thermometers](#compatible-thermometers) · [Troubleshooting](#troubleshooting) · [Bluetooth protocol reference](#bluetooth-protocol-reference) · [Development and contributions](#development)
 
+<!--TOC-->
+
+# Table of Contents
+
+- [Beurer OT30 – Web Bluetooth Basal Thermometer Reader](#beurer-ot30--web-bluetooth-basal-thermometer-reader)
+  - [Using the web reader](#using-the-web-reader)
+    - [Connect to the Beurer OT30](#connect-to-the-beurer-ot30)
+    - [What you can do](#what-you-can-do)
+    - [Clock and settings](#clock-and-settings)
+    - [Exporting your measurements](#exporting-your-measurements)
+    - [Browser requirements](#browser-requirements)
+    - [Languages](#languages)
+    - [Privacy](#privacy)
+  - [Compatible thermometers](#compatible-thermometers)
+  - [Troubleshooting](#troubleshooting)
+  - [Development](#development)
+    - [Contributing translations](#contributing-translations)
+    - [Reporting compatibility and contributing protocol information](#reporting-compatibility-and-contributing-protocol-information)
+  - [Bluetooth protocol reference](#bluetooth-protocol-reference)
+    - [GATT services and characteristics](#gatt-services-and-characteristics)
+    - [Connection and measurement retrieval](#connection-and-measurement-retrieval)
+    - [FFF1 – Temperature measurements](#fff1--temperature-measurements)
+      - [Flags](#flags)
+      - [IEEE-11073 FLOAT](#ieee-11073-float)
+      - [Timestamp](#timestamp)
+      - [Example packet (Celsius)](#example-packet-celsius)
+      - [Example packet (Fahrenheit)](#example-packet-fahrenheit)
+    - [FFF2 – Reported measurement count](#fff2--reported-measurement-count)
+    - [FFF3 – Possible acknowledgement or transfer control](#fff3--possible-acknowledgement-or-transfer-control)
+    - [FFF4 – Device settings](#fff4--device-settings)
+    - [1805 / 2A2B – Current Time](#1805--2a2b--current-time)
+    - [180F / 2A19 – Battery Level](#180f--2a19--battery-level)
+    - [180A – Device Information Service](#180a--device-information-service)
+    - [Pairing, advertising and connection lifetime](#pairing-advertising-and-connection-lifetime)
+    - [Export examples for developers](#export-examples-for-developers)
+  - [License](#license)
+
+<!--TOC-->
+
 ## Using the web reader
 
 The complete application is contained in [`index.html`](index.html). Open it via https://jsbergbau.github.io/beurer-ot30-bluetooth/. Alternatively, download the HTML file from this repository and open it locally (see [browser requirements](#browser-requirements)). There is no installation, account, subscription or software build required.
